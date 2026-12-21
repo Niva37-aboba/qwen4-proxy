@@ -22,6 +22,7 @@ args = [
     "--host", "127.0.0.1", "--port", str(BACKEND_PORT),
     "-ngl", "999", "-fa", "on", "--jinja", "-c", "131072", "-np", "1",
     "-ctk", "q8_0", "-ctv", "q8_0",
+    "-ot", "per_layer_token_embd=CUDA0",
     "--spec-type", "draft-mtp", "--spec-draft-n-max", "2",
     "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0",
     "-lv", "4",
@@ -127,7 +128,7 @@ class H(BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         if p in ("/ping", "/health", "/v1/health"):
             return self._health()
-        if p == "/debug":
+        if p in ("/debug", "/v1/debug"):
             return self._debug()
         return self._proxy()
     def do_POST(self): return self._proxy()
