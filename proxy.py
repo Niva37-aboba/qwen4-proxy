@@ -23,6 +23,7 @@ args = [
     "-ngl", "999", "-fa", "on", "--jinja", "-c", "131072", "-np", "1",
     "-ctk", "q8_0", "-ctv", "q8_0",
     "-ot", "per_layer_token_embd=CUDA0",
+    "--lazy-mode", "off",
     "--spec-type", "draft-mtp", "--spec-draft-n-max", "2",
     "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0",
     "-lv", "4",
