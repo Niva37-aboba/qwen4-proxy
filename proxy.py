@@ -16,6 +16,13 @@ args = [
     "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0",
 ]
 print("starting llama-server", flush=True)
+print("CUDA_VISIBLE_DEVICES:", os.getenv("CUDA_VISIBLE_DEVICES"), flush=True)
+for label, cmd in (("list-devices", [SERVER, "--list-devices"]), ("nvidia-smi", ["nvidia-smi", "-L"])):
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        print(label, "rc=", res.returncode, "out=", (res.stdout or "").strip(), "err=", (res.stderr or "").strip()[:1500], flush=True)
+    except Exception as e:
+        print(label, "failed:", repr(e), flush=True)
 proc = subprocess.Popen(args, stdout=sys.stdout, stderr=sys.stderr, text=True, bufsize=1)
 
 class H(BaseHTTPRequestHandler):
