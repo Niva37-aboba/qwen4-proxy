@@ -1,10 +1,20 @@
-import os, sys, subprocess, http.client, signal
+import os, sys, subprocess, http.client, signal, threading, collections
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODEL = os.getenv("MODEL", "/runpod-volume/qwen4-gguf/Qwen4-35B-A3B-abliterated-UD-Q4_K_M-00001-of-00002.gguf")
 SERVER = os.getenv("LLAMA_SERVER", "/app/llama-server")
 BACKEND_PORT = int(os.getenv("BACKEND_PORT", "18080"))
 PORT = int(os.getenv("PORT", "8080"))
+
+DIAG = []
+LOG = collections.deque(maxlen=500)
+LOG_LOCK = threading.Lock()
+
+def add_log(line):
+    line = line.rstrip("\n")
+    with LOG_LOCK:
+        LOG.append(line)
+    print("llama:", line, flush=True)
 
 args = [
     SERVER, "--model", MODEL,
@@ -14,16 +24,30 @@ args = [
     "-ctk", "q8_0", "-ctv", "q8_0",
     "--spec-type", "draft-mtp", "--spec-draft-n-max", "2",
     "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0",
+    "-lv", "4",
 ]
 print("starting llama-server", flush=True)
-print("CUDA_VISIBLE_DEVICES:", os.getenv("CUDA_VISIBLE_DEVICES"), flush=True)
+print("args:", " ".join(args), flush=True)
+DIAG.append("CUDA_VISIBLE_DEVICES=" + str(os.getenv("CUDA_VISIBLE_DEVICES")))
 for label, cmd in (("list-devices", [SERVER, "--list-devices"]), ("nvidia-smi", ["nvidia-smi", "-L"])):
     try:
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-        print(label, "rc=", res.returncode, "out=", (res.stdout or "").strip(), "err=", (res.stderr or "").strip()[:1500], flush=True)
+        line = "%s rc=%s out=%s err=%s" % (label, res.returncode, (res.stdout or "").strip(), (res.stderr or "").strip()[:1500])
     except Exception as e:
-        print(label, "failed:", repr(e), flush=True)
-proc = subprocess.Popen(args, stdout=sys.stdout, stderr=sys.stderr, text=True, bufsize=1)
+        line = "%s failed: %r" % (label, e)
+    DIAG.append(line)
+    print(line, flush=True)
+
+proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+def _reader():
+    try:
+        for line in iter(proc.stdout.readline, ""):
+            if not line:
+                break
+            add_log(line)
+    except Exception as e:
+        add_log("reader error: %r" % (e,))
+threading.Thread(target=_reader, daemon=True).start()
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -43,6 +67,15 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", "15"); self.end_headers(); self.wfile.write(b'{"status":"ok"}')
         else:
             self.send_response(503); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", "20"); self.end_headers(); self.wfile.write(b'{"status":"loading"}')
+    def _debug(self):
+        with LOG_LOCK:
+            lines = DIAG + ["----- llama-server log -----"] + list(LOG)[-400:]
+        body = ("\n".join(lines) + "\n").encode("utf-8", "replace")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
     def _proxy(self):
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -91,8 +124,11 @@ class H(BaseHTTPRequestHandler):
         finally:
             self.close_connection = True
     def do_GET(self):
-        if self.path.split("?")[0] in ("/ping", "/health", "/v1/health"):
+        p = self.path.split("?")[0]
+        if p in ("/ping", "/health", "/v1/health"):
             return self._health()
+        if p == "/debug":
+            return self._debug()
         return self._proxy()
     def do_POST(self): return self._proxy()
     def do_PUT(self): return self._proxy()
