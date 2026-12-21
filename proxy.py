@@ -11,8 +11,7 @@ args = [
     "--alias", "qwen4-35b-a3b-abliterated",
     "--host", "127.0.0.1", "--port", str(BACKEND_PORT),
     "-ngl", "999", "-fa", "on", "--jinja", "-c", "131072", "-np", "1",
-    "-ctk", "q8_0", "-ctv", "q8_0", "-ot", "per_layer_token_embd=CPU",
-    "--load-mode", "mmap", "--lazy-mode", "on",
+    "-ctk", "q8_0", "-ctv", "q8_0",
     "--spec-type", "draft-mtp", "--spec-draft-n-max", "2",
     "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0",
 ]
